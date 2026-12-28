@@ -3,6 +3,8 @@
   "displayName": "px-to-fluid",
   "description": "Convert px to vw, min(), clamp() and back in CSS/SCSS",
   "version": "0.0.1",
+  "publisher": "sduu",
+  "icon": "icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -14,6 +16,18 @@
   "categories": [
     "Formatters",
     "Other"
+  ],
+  "keywords": [
+    "px",
+    "vw",
+    "clamp",
+    "min",
+    "viewport",
+    "responsive",
+    "fluid",
+    "css",
+    "scss",
+    "px to vw"
   ],
   "main": "./extension.js",
   "contributes": {
