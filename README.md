@@ -2,6 +2,8 @@
 
 Convert `px` to `vw`, `min()` or `clamp()` in CSS and SCSS, and convert it back with the same shortcut.
 
+![Pressing the shortcuts turns 20px into vw, min() and clamp(), and back into px](https://raw.githubusercontent.com/sduu/px-to-fluid/main/images/demo.gif)
+
 ## Usage
 
 Put the cursor on a value, or select one or more lines, and press a shortcut.
