@@ -1,0 +1,69 @@
+{
+  "name": "px-to-fluid",
+  "displayName": "px-to-fluid",
+  "description": "Convert px to vw, min(), clamp() and back in CSS/SCSS",
+  "version": "0.0.1",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sduu/px-to-fluid.git"
+  },
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": [
+    "Formatters",
+    "Other"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "pxToFluid.toggleVw",
+        "title": "Toggle px / vw",
+        "category": "px-to-fluid"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "pxToFluid.toggleVw",
+        "key": "alt+q",
+        "when": "editorTextFocus && !editorReadonly && editorLangId =~ /^(css|scss)$/"
+      }
+    ],
+    "configuration": {
+      "title": "px-to-fluid",
+      "properties": {
+        "pxToFluid.viewportWidth": {
+          "type": "number",
+          "default": 750,
+          "exclusiveMinimum": 0,
+          "description": "Design viewport width in px. 100vw equals this width."
+        },
+        "pxToFluid.unitPrecision": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Maximum number of decimal places in converted values."
+        },
+        "pxToFluid.clampMinRatio": {
+          "type": "number",
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "Minimum of clamp() as a ratio of the original px value."
+        },
+        "pxToFluid.minFontSize": {
+          "type": "number",
+          "default": 11,
+          "minimum": 0,
+          "description": "Smallest clamp() minimum, in px, for font sizes."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
