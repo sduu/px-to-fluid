@@ -22,12 +22,32 @@
         "command": "pxToFluid.toggleVw",
         "title": "Toggle px / vw",
         "category": "px-to-fluid"
+      },
+      {
+        "command": "pxToFluid.toggleMin",
+        "title": "Toggle px / min()",
+        "category": "px-to-fluid"
+      },
+      {
+        "command": "pxToFluid.toggleClamp",
+        "title": "Toggle px / clamp()",
+        "category": "px-to-fluid"
       }
     ],
     "keybindings": [
       {
         "command": "pxToFluid.toggleVw",
         "key": "alt+q",
+        "when": "editorTextFocus && !editorReadonly && editorLangId =~ /^(css|scss)$/"
+      },
+      {
+        "command": "pxToFluid.toggleMin",
+        "key": "alt+x",
+        "when": "editorTextFocus && !editorReadonly && editorLangId =~ /^(css|scss)$/"
+      },
+      {
+        "command": "pxToFluid.toggleClamp",
+        "key": "alt+shift+x",
         "when": "editorTextFocus && !editorReadonly && editorLangId =~ /^(css|scss)$/"
       }
     ],

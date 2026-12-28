@@ -1,17 +1,19 @@
-// 변환하지 않는 구간을 먼저 소비하고, 남은 곳에서만 값(number, unit)을 찾는다.
+const LENGTH = String.raw`(?<sign>[+-]?)(?<number>\d+(?:\.\d+)?|\.\d+)(?<unit>px|vw)`;
+
+// 변환하지 않는 구간을 먼저 소비하고, 남은 곳에서만 함수와 값을 찾는다.
 // 닫히지 않은 문자열과 url()은 줄 끝에서 끝난 것으로 본다.
-const TOKEN = new RegExp(
-  [
-    String.raw`\/\*[\s\S]*?(?:\*\/|$)`,
-    String.raw`\/\/.*`,
-    String.raw`"(?:\\[\s\S]|[^"\\\r\n])*"?`,
-    String.raw`'(?:\\[\s\S]|[^'\\\r\n])*'?`,
-    String.raw`\burl\((?:\s*"[^"\r\n]*"|\s*'[^'\r\n]*')?[^)\r\n]*\)?`,
-    String.raw`@media\b(?:#\{[^}]*\}|[^{;])*`,
-    String.raw`(?<![\w.\-\u0080-\uffff])(?<sign>[+-]?)(?<number>\d+(?:\.\d+)?|\.\d+)(?<unit>px|vw)(?!\w)`,
-  ].join('|'),
-  'gi'
-);
+const TOKEN = [
+  String.raw`\/\*[\s\S]*?(?:\*\/|$)`,
+  String.raw`\/\/.*`,
+  String.raw`"(?:\\[\s\S]|[^"\\\r\n])*"?`,
+  String.raw`'(?:\\[\s\S]|[^'\\\r\n])*'?`,
+  String.raw`\burl\((?:\s*"[^"\r\n]*"|\s*'[^'\r\n]*')?[^)\r\n]*\)?`,
+  String.raw`@media\b(?:#\{[^}]*\}|[^{;])*`,
+  String.raw`(?<![\w-])(?<name>min|max|clamp)\(`,
+  String.raw`(?<![\w.\-\u0080-\uffff])${LENGTH}(?!\w)`,
+].join('|');
+
+const ARGUMENT = new RegExp(String.raw`^\s*${LENGTH}\s*$`, 'i');
 
 function findSettingsError({ viewportWidth, unitPrecision, clampMinRatio, minFontSize }) {
   if (!(Number.isFinite(viewportWidth) && viewportWidth > 0)) return 'pxToFluid.viewportWidth must be greater than 0.';
@@ -37,6 +39,56 @@ function vwToPx(vw, settings) {
   return isSameVw ? String(nearest) : format(exact, settings.unitPrecision);
 }
 
+// 여는 괄호 다음 위치에서 시작해 함수가 끝나는 위치를 찾는다. 닫히지 않았으면 선언 끝에서 멈춘다.
+function findFunctionEnd(text, start) {
+  const boundary = /#\{[^}]*\}|[();{}]/g;
+  boundary.lastIndex = start;
+  let depth = 1;
+  for (let match; (match = boundary.exec(text)); ) {
+    if (match[0] === '(') depth++;
+    else if (match[0] === ')') depth--;
+    else if (match[0].length === 1) return match.index;
+    if (depth === 0) return boundary.lastIndex;
+  }
+  return text.length;
+}
+
+// min/max(px와 vw 한 쌍), clamp(px, vw, px)만 되돌린다. 그 밖의 형태는 null이다.
+function functionToPx(name, argumentsText) {
+  const lengths = argumentsText.split(',').map((argument) => argument.match(ARGUMENT)?.groups);
+  if (lengths.includes(undefined)) return null;
+  const units = lengths.map(({ unit }) => unit.toLowerCase()).join();
+  const isSupported = name.toLowerCase() === 'clamp' ? units === 'px,vw,px' : units === 'px,vw' || units === 'vw,px';
+  if (!isSupported) return null;
+  const largest = lengths
+    .filter(({ unit }) => unit.toLowerCase() === 'px')
+    .reduce((a, b) => (Number(b.number) > Number(a.number) ? b : a));
+  return `${largest.sign}${largest.number}px`;
+}
+
+function isFontSize(text, start) {
+  const declarationStart = Math.max(...[';', '{', '}'].map((mark) => text.lastIndexOf(mark, start - 1))) + 1;
+  const declaration = text.slice(declarationStart, start).match(/([\w$-]+)\s*:([^:]*)$/);
+  if (!declaration) return false;
+  const [, property, precedingValue] = declaration;
+  return /font-size/i.test(property) || (/^font$/i.test(property) && !precedingValue.includes('/'));
+}
+
+function pxToMin(sign, number, vw) {
+  return sign === '-' ? `max(-${vw}vw, -${number}px)` : `min(${vw}vw, ${number}px)`;
+}
+
+// select는 변환 직후 바로 고칠 수 있도록 선택할 최솟값 숫자의 위치다.
+function pxToClamp(sign, number, vw, minimum) {
+  const isNegative = sign === '-';
+  const beforeMinimum = isNegative ? `clamp(-${number}px, -${vw}vw, -` : 'clamp(';
+  const afterMinimum = isNegative ? 'px)' : `px, ${vw}vw, ${number}px)`;
+  return {
+    text: beforeMinimum + minimum + afterMinimum,
+    select: { start: beforeMinimum.length, end: beforeMinimum.length + minimum.length },
+  };
+}
+
 function isSelected(start, end, ranges) {
   return ranges.some((range) =>
     range.start === range.end
@@ -45,23 +97,54 @@ function isSelected(start, end, ranges) {
   );
 }
 
-// ranges와 결과의 start/end는 모두 text 안의 위치다.
-function findVwToggleEdits(text, ranges, settings) {
+// target은 px를 바꿀 형태('vw' | 'min' | 'clamp')다. ranges와 edits의 start/end는 모두 text 안의 위치다.
+function findEdits(text, ranges, target, settings) {
   const edits = [];
-  for (const match of text.matchAll(TOKEN)) {
-    const { sign, number, unit } = match.groups;
-    if (!unit) continue;
-    const start = match.index;
-    const end = start + match[0].length;
-    if (!isSelected(start, end, ranges)) continue;
+  let skippedFontSizes = 0;
+  const token = new RegExp(TOKEN, 'gi');
 
-    const isPx = unit.toLowerCase() === 'px';
-    const converted = isPx ? pxToVw(Number(number), settings) : vwToPx(Number(number), settings);
+  for (let match; (match = token.exec(text)); ) {
+    const { name, sign, number, unit } = match.groups;
+    const start = match.index;
+
+    if (name) {
+      const argumentsStart = token.lastIndex;
+      const end = findFunctionEnd(text, argumentsStart);
+      token.lastIndex = end;
+      // math.min()처럼 모듈 이름이 붙은 Sass 함수는 건드리지 않는다.
+      if (text[start - 1] === '.' || text[end - 1] !== ')' || !isSelected(start, end, ranges)) continue;
+      const px = functionToPx(name, text.slice(argumentsStart, end - 1));
+      if (px) edits.push({ start, end, text: px });
+      continue;
+    }
+
+    const end = token.lastIndex;
+    if (!unit || !isSelected(start, end, ranges)) continue;
+
     // 0이거나 반올림으로 0이 되는 값은 되돌릴 수 없으므로 그대로 둔다.
-    if (Number(converted) === 0) continue;
-    edits.push({ start, end, text: `${sign}${converted}${isPx ? 'vw' : 'px'}` });
+    if (unit.toLowerCase() === 'vw') {
+      const px = vwToPx(Number(number), settings);
+      if (target === 'vw' && Number(px) !== 0) edits.push({ start, end, text: `${sign}${px}px` });
+      continue;
+    }
+    const vw = pxToVw(Number(number), settings);
+    if (Number(vw) === 0) continue;
+
+    if (target === 'vw') {
+      edits.push({ start, end, text: `${sign}${vw}vw` });
+    } else if (target === 'min') {
+      edits.push({ start, end, text: pxToMin(sign, number, vw) });
+    } else {
+      const floor = isFontSize(text, start) ? settings.minFontSize : 0;
+      if (Number(number) <= floor) {
+        skippedFontSizes++;
+        continue;
+      }
+      const minimum = format(Math.max(Number(number) * settings.clampMinRatio, floor), settings.unitPrecision);
+      edits.push({ start, end, ...pxToClamp(sign, number, vw, minimum) });
+    }
   }
-  return edits;
+  return { edits, skippedFontSizes };
 }
 
-module.exports = { findSettingsError, findVwToggleEdits };
+module.exports = { findSettingsError, findEdits };
