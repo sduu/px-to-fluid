@@ -5,6 +5,7 @@ function readSettings(document) {
   const config = vscode.workspace.getConfiguration('pxToFluid', document);
   return {
     viewportWidth: config.get('viewportWidth'),
+    maxWidth: config.get('maxWidth'),
     unitPrecision: config.get('unitPrecision'),
     clampMinRatio: config.get('clampMinRatio'),
     minFontSize: config.get('minFontSize'),
@@ -29,7 +30,7 @@ async function toggle(target) {
   const { edits, skippedFontSizes } = findEdits(document.getText(), ranges, target, settings);
   if (skippedFontSizes > 0) {
     vscode.window.showInformationMessage(
-      `px-to-fluid: Skipped ${skippedFontSizes} font size(s) at or below ${settings.minFontSize}px.`
+      `px-to-fluid: Skipped ${skippedFontSizes} font size(s) with a maximum at or below ${settings.minFontSize}px.`
     );
   } else if (edits.length === 0) {
     vscode.window.showInformationMessage('px-to-fluid: No values to convert.');

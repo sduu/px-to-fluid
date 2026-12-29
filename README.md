@@ -24,11 +24,28 @@ Put the cursor on a value, or select one or more lines, and press a shortcut.
 | Setting | Default | Description |
 |---|---|---|
 | `pxToFluid.viewportWidth` | `750` | Width of your design in px. `100vw` equals this width. |
+| `pxToFluid.maxWidth` | `null` | Width in px at which your layout stops growing. See below. |
 | `pxToFluid.unitPrecision` | `3` | Maximum number of decimal places. |
 | `pxToFluid.clampMinRatio` | `0.5` | Minimum of `clamp()` as a ratio of the original value. |
 | `pxToFluid.minFontSize` | `11` | Smallest `clamp()` minimum for font sizes, in px. |
 
 `minFontSize` applies to `font-size`, to the size in the `font` shorthand, and to variables with `font-size` in their name. With the defaults, `font-size: 16px` becomes `clamp(11px, 2.133vw, 16px)` instead of starting at 8px. Font sizes at or below `minFontSize` are not converted to `clamp()`.
+
+### When the layout is narrower than the design
+
+If the design is 750px wide but your layout stops growing at 500px, set both widths:
+
+```json
+{
+  "pxToFluid.viewportWidth": 750,
+  "pxToFluid.maxWidth": 500
+}
+```
+
+Type the px values from the design as they are. `30px` becomes `min(4vw, 20px)` or `clamp(10px, 4vw, 20px)`, and converts back to `30px`.
+
+- `Alt+Q` has no maximum, so `maxWidth` does not affect it.
+- `clampMinRatio` and `minFontSize` apply to the scaled value. A `16px` font size scales to 10.667px, so with the default `minFontSize` it is not converted to `clamp()`.
 
 ## What is left unchanged
 
@@ -38,7 +55,7 @@ Put the cursor on a value, or select one or more lines, and press a shortcut.
 
 ## Notes
 
-- Converting `clamp()` back to px keeps the largest px value. A minimum you typed yourself is lost.
+- Converting `clamp()` back to px keeps the largest px value. A minimum you typed yourself is lost. With `maxWidth` set, the px value is calculated from the `vw` value instead.
 - If a shortcut runs a different command, check your own keyboard shortcuts. They take priority over the defaults of an extension.
 - Old Sass compilers such as `node-sass` may reject `min()` and `max()` with mixed units.
 

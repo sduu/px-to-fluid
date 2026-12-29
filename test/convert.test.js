@@ -68,8 +68,10 @@ test('선택 영역과 겹치는 값만 한 번 바꾼다', () => {
 
 test('잘못된 설정을 찾아낸다', () => {
   assert.equal(findSettingsError(defaults), null);
+  assert.equal(findSettingsError({ ...defaults, maxWidth: null }), null);
   const invalid = {
     viewportWidth: [0, -1, '750', NaN, undefined],
+    maxWidth: [0, -1, '500', NaN],
     unitPrecision: [-1, 1.5, 11],
     clampMinRatio: [0, 1],
     minFontSize: [-1],
@@ -135,6 +137,25 @@ test('세 명령 모두 함수를 원래 px로 되돌린다', () => {
     for (const convertBack of [toggle, toggleMin, toggleClamp]) assert.equal(convertBack(text), px);
   }
   assert.equal(toggle('min(0.8vw, 4px)', { ranges: [{ start: 6, end: 6 }] }), '4px');
+});
+
+test('maxWidth에 맞춰 최댓값을 줄이고 원래 px로 되돌린다', () => {
+  const options = { maxWidth: 500 };
+  assert.equal(toggle('30px', options), '4vw');
+  assert.equal(toggleMin('30px', options), 'min(4vw, 20px)');
+  assert.equal(toggleMin('-30px', options), 'max(-4vw, -20px)');
+  assert.equal(toggleClamp('30px', options), 'clamp(10px, 4vw, 20px)');
+  assert.equal(toggleClamp('-30px', options), 'clamp(-20px, -4vw, -10px)');
+  assert.equal(toggleClamp('font-size: 30px', options), 'font-size: clamp(11px, 4vw, 20px)');
+  assert.equal(toggleClamp('font-size: 16px', options), 'font-size: 16px');
+  for (let px = 1; px <= 750; px++) {
+    for (const sign of ['', '-']) {
+      const text = `${sign}${px}px`;
+      for (const convertAny of [toggleMin, toggleClamp]) assert.equal(convertAny(convertAny(text, options), options), text);
+    }
+  }
+  // maxWidth를 설정하기 전에 변환한 값도 원래 px로 돌아온다.
+  assert.equal(toggleMin('min(4vw, 30px)', options), '30px');
 });
 
 test('다른 형태의 min/max/clamp는 내부까지 그대로 둔다', () => {

@@ -15,8 +15,9 @@ const TOKEN = [
 
 const ARGUMENT = new RegExp(String.raw`^\s*${LENGTH}\s*$`, 'i');
 
-function findSettingsError({ viewportWidth, unitPrecision, clampMinRatio, minFontSize }) {
+function findSettingsError({ viewportWidth, maxWidth, unitPrecision, clampMinRatio, minFontSize }) {
   if (!(Number.isFinite(viewportWidth) && viewportWidth > 0)) return 'pxToFluid.viewportWidth must be greater than 0.';
+  if (maxWidth != null && !(Number.isFinite(maxWidth) && maxWidth > 0)) return 'pxToFluid.maxWidth must be greater than 0, or null.';
   if (!(Number.isInteger(unitPrecision) && unitPrecision >= 0 && unitPrecision <= 10)) return 'pxToFluid.unitPrecision must be an integer from 0 to 10.';
   if (!(Number.isFinite(clampMinRatio) && clampMinRatio > 0 && clampMinRatio < 1)) return 'pxToFluid.clampMinRatio must be between 0 and 1.';
   if (!(Number.isFinite(minFontSize) && minFontSize >= 0)) return 'pxToFluid.minFontSize must be 0 or greater.';
@@ -39,6 +40,11 @@ function vwToPx(vw, settings) {
   return isSameVw ? String(nearest) : format(exact, settings.unitPrecision);
 }
 
+// 화면이 maxWidth보다 넓어져도 더 커지지 않도록 최댓값을 줄인다. maxWidth가 없으면 원래 값을 그대로 쓴다.
+function capPx(number, { viewportWidth, maxWidth, unitPrecision }) {
+  return maxWidth == null ? number : format((Number(number) * maxWidth) / viewportWidth, unitPrecision);
+}
+
 // 여는 괄호 다음 위치에서 시작해 함수가 끝나는 위치를 찾는다. 닫히지 않았으면 선언 끝에서 멈춘다.
 function findFunctionEnd(text, start) {
   const boundary = /#\{[^}]*\}|[();{}]/g;
@@ -54,12 +60,17 @@ function findFunctionEnd(text, start) {
 }
 
 // min/max(px와 vw 한 쌍), clamp(px, vw, px)만 되돌린다. 그 밖의 형태는 null이다.
-function functionToPx(name, argumentsText) {
+function functionToPx(name, argumentsText, settings) {
   const lengths = argumentsText.split(',').map((argument) => argument.match(ARGUMENT)?.groups);
   if (lengths.includes(undefined)) return null;
   const units = lengths.map(({ unit }) => unit.toLowerCase()).join();
   const isSupported = name.toLowerCase() === 'clamp' ? units === 'px,vw,px' : units === 'px,vw' || units === 'vw,px';
   if (!isSupported) return null;
+  // px는 maxWidth에 맞춰 줄어든 값일 수 있으므로, maxWidth와 관계없는 vw로 원래 px를 구한다.
+  if (settings.maxWidth != null) {
+    const vw = lengths.find(({ unit }) => unit.toLowerCase() === 'vw');
+    return `${vw.sign}${vwToPx(Number(vw.number), settings)}px`;
+  }
   const largest = lengths
     .filter(({ unit }) => unit.toLowerCase() === 'px')
     .reduce((a, b) => (Number(b.number) > Number(a.number) ? b : a));
@@ -113,7 +124,7 @@ function findEdits(text, ranges, target, settings) {
       token.lastIndex = end;
       // math.min()처럼 모듈 이름이 붙은 Sass 함수는 건드리지 않는다.
       if (text[start - 1] === '.' || text[end - 1] !== ')' || !isSelected(start, end, ranges)) continue;
-      const px = functionToPx(name, text.slice(argumentsStart, end - 1));
+      const px = functionToPx(name, text.slice(argumentsStart, end - 1), settings);
       if (px) edits.push({ start, end, text: px });
       continue;
     }
@@ -130,18 +141,19 @@ function findEdits(text, ranges, target, settings) {
     const vw = pxToVw(Number(number), settings);
     if (Number(vw) === 0) continue;
 
+    const cap = capPx(number, settings);
     if (target === 'vw') {
       edits.push({ start, end, text: `${sign}${vw}vw` });
     } else if (target === 'min') {
-      edits.push({ start, end, text: pxToMin(sign, number, vw) });
+      edits.push({ start, end, text: pxToMin(sign, cap, vw) });
     } else {
       const floor = isFontSize(text, start) ? settings.minFontSize : 0;
-      if (Number(number) <= floor) {
+      if (Number(cap) <= floor) {
         skippedFontSizes++;
         continue;
       }
-      const minimum = format(Math.max(Number(number) * settings.clampMinRatio, floor), settings.unitPrecision);
-      edits.push({ start, end, ...pxToClamp(sign, number, vw, minimum) });
+      const minimum = format(Math.max(Number(cap) * settings.clampMinRatio, floor), settings.unitPrecision);
+      edits.push({ start, end, ...pxToClamp(sign, cap, vw, minimum) });
     }
   }
   return { edits, skippedFontSizes };

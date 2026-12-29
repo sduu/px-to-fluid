@@ -74,6 +74,15 @@
           "exclusiveMinimum": 0,
           "description": "Design viewport width in px. 100vw equals this width."
         },
+        "pxToFluid.maxWidth": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "exclusiveMinimum": 0,
+          "description": "Width in px at which your layout stops growing. Scales the maximum of min() and clamp() to this width. Leave empty to use the original px value."
+        },
         "pxToFluid.unitPrecision": {
           "type": "integer",
           "default": 3,
